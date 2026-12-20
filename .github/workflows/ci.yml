@@ -1,4 +1,4 @@
-name: Continuous Integration
+name: CI/CD Pipeline
 
 on:
   push:
@@ -6,6 +6,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
 
 jobs:
   build-and-push:
@@ -34,3 +38,31 @@ jobs:
 
       - name: Push Docker image
         run: docker push $IMAGE_NAME:$GITHUB_SHA
+
+  deploy:
+    needs: build-and-push
+    runs-on: [self-hosted, linux, x64, production]
+
+    env:
+      IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/video-content-app
+
+    steps:
+      - name: Pull Docker image
+        run: docker pull $IMAGE_NAME:$GITHUB_SHA
+
+      - name: Remove previous container
+        run: |
+          if docker container inspect video-app > /dev/null 2>&1; then
+            docker rm -f video-app
+          fi
+
+      - name: Deploy application
+        run: |
+          docker run -d \
+            --name video-app \
+            --restart unless-stopped \
+            -p 3000:3000 \
+            $IMAGE_NAME:$GITHUB_SHA
+
+      - name: Verify deployment
+        run: curl --fail --retry 10 --retry-all-errors --retry-delay 2 http://localhost:3000
