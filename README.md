@@ -1,98 +1,192 @@
-# CI/CD NodeJs app
+# CI/CD Node.js App
 
-This repository contains a simple, premium-looking Node.js application built with Express. It serves as a demonstration for implementing a complete modern CI/CD pipeline using Docker, GitHub Actions, and GitOps (ArgoCD) on a local Kubernetes (Kind) cluster.
+Proyecto práctico de DevOps para automatizar la construcción, validación, publicación y despliegue de una aplicación Node.js mediante Docker y GitHub Actions. El entorno de producción es un servidor Ubuntu ejecutado localmente en VMware.
 
-## 🚀 Features
-- **Modern UI**: A dark-themed, responsive web interface tailored for video content (HTML/CSS/JS).
-- **Express Backend**: A lightweight Node.js API to serve static files and video metadata.
-- **Dockerized**: Includes a `Dockerfile` and `docker-compose.yml` for easy containerization.
-- **Automated GitOps CI/CD**: A GitHub Actions workflow (`.github/workflows/deploy.yml`) that builds the Docker image and updates the Kubernetes manifests. ArgoCD automatically syncs these changes to the Kubernetes cluster.
+La aplicación utiliza Express para servir una interfaz web de contenido de vídeo y escucha en el puerto `3000`.
 
-## 📋 Prerequisites
+## Tecnologías utilizadas
 
-Before starting, ensure you have the following installed on your local machine:
-- [Docker](https://docs.docker.com/get-docker/) (Required for both Docker Compose and Kubernetes)
-- [kubectl](https://kubernetes.io/docs/tasks/tools/) (Required to interact with the Kubernetes cluster)
-- [Kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) (Required to spin up the local Kubernetes cluster)
-- [ArgoCD CLI](https://argo-cd.readthedocs.io/en/stable/cli_installation/) (Optional but recommended for managing ArgoCD)
+| Tecnología | Uso en el proyecto |
+| --- | --- |
+| Node.js 22 y Express | Entorno de ejecución y servidor web |
+| Git y GitHub | Control de versiones y repositorio de código fuente |
+| Docker | Construcción de imágenes y ejecución de contenedores |
+| Docker Compose | Configuración y ejecución local de la aplicación |
+| Docker Hub | Registro de imágenes Docker |
+| GitHub Actions | Automatización del pipeline CI/CD |
+| GitHub Actions Self-hosted Runner | Ejecución del despliegue en producción |
+| WSL (Ubuntu) | Entorno de desarrollo |
+| VMware y Ubuntu 24.04 LTS | Infraestructura de producción local |
 
-## 🛠️ How to Run Locally
+## Arquitectura y flujo CI/CD
 
-You can run this project locally using standard Node.js, Docker Compose, or Kubernetes.
+```mermaid
+flowchart TD
+    A[Desarrollo en WSL] -->|git push a main| B[GitHub Actions]
+    B --> C[CI - GitHub-hosted runner]
+    C --> D[Construir imagen Docker]
+    D --> E[Validar aplicación con curl]
+    E --> F[Publicar imagen en Docker Hub]
+    F --> G[CD - Self-hosted runner]
+    G --> H[Descargar imagen y reemplazar contenedor]
+    H --> I[Validar aplicación en prod-server]
+```
 
-### Option 1: Using Node.js
-Ensure you have Node.js installed.
+El pipeline se activa automáticamente con cada `push` a la rama `main`. La integración continua (CI) se ejecuta en un runner administrado por GitHub. El despliegue continuo (CD) se ejecuta en el runner instalado en el servidor local y comienza cuando la CI termina correctamente.
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Start the server:
-   ```bash
-   npm start
-   ```
-3. Open your browser and navigate to `http://localhost:3000`.
+### Entorno de producción
 
-### Option 2: Using Docker Compose
-Ensure you have Docker and Docker Compose installed.
+| Componente | Configuración |
+| --- | --- |
+| Servidor | `prod-server` |
+| Virtualización | VMware |
+| Sistema operativo | Ubuntu 24.04 LTS |
+| IP privada | `192.168.226.128` |
+| Red | NAT |
+| Recursos | 4 vCPU, 8 GB de RAM, 40 GB de disco |
+| Puerto de la aplicación | `3000` |
+| Runner | `self-hosted`, `linux`, `x64`, `production` |
 
-1. Build and run the container:
-   ```bash
-   docker compose up --build
-   ```
-2. Open your browser and navigate to `http://localhost:3000`.
+El runner se conecta a GitHub desde la red local y ejecuta los comandos de Docker directamente en producción. La IP privada solo es accesible desde la red correspondiente.
 
-### Option 3: Using Kubernetes (Kind & ArgoCD)
-Ensure you have Docker, `kind`, and `kubectl` installed.
+## Estructura del proyecto
 
-1. **Create the Kind Cluster:**
-   ```bash
-   kind create cluster --config kind-config.yaml --name cicd-cluster
-   ```
-2. **Install ArgoCD on the cluster:**
-   ```bash
-   kubectl create namespace argocd
-   kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-   ```
+```text
+.
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── public/
+├── .dockerignore
+├── .gitignore
+├── Dockerfile
+├── compose.yaml
+├── index.js
+├── package.json
+├── package-lock.json
+└── README.md
+```
 
-3. **Connect ArgoCD to this Repository:**
-   Set up an ArgoCD Application to watch the `k8s/` directory of this repository. When you apply the ArgoCD application manifest, it will automatically deploy the `deployment.yaml` and `service.yaml`.
+## Ejecutar la aplicación localmente
 
-4. **Access the Application:**
-   Because the service is a `ClusterIP`, you can access it via port forwarding:
-   ```bash
-   kubectl port-forward svc/cicd-app-service 3000:3000
-   ```
-   Open your browser and navigate to `http://localhost:8080`.
+### Con Node.js
 
-## 🔄 CI/CD Pipeline (GitOps)
+Requiere Node.js y npm.
 
-The CI/CD pipeline is fully automated and triggered on pushes to the `main` branch. 
+```bash
+npm ci
+npm start
+```
 
-**Workflow Steps (`deploy.yml`):**
-1. **CI Phase - Build & Push**:
-   - Checks out the code.
-   - Logs into DockerHub using secrets.
-   - Builds the Docker image tagged with the unique GitHub commit SHA (`${{ github.sha }}`).
-   - Pushes the image to DockerHub.
-   
-2. **CD Phase - Update Manifest**:
-   - Uses `sed` to dynamically update `k8s/deployment.yaml` with the new image tag.
-   - Commits the updated manifest back to the `main` branch with a `[skip ci]` flag to prevent infinite loops.
+### Con Docker Compose
 
-3. **GitOps Phase - ArgoCD Sync**:
-   - ArgoCD detects the new commit in the `k8s/` directory.
-   - It automatically pulls the changes and updates the Kubernetes cluster with the new Docker image.
+Requiere Docker y Docker Compose.
 
-### 🔑 Required GitHub Secrets
-To make the deployment pipeline work, you must add the following secrets in your GitHub repository settings (**Settings > Secrets and variables > Actions**):
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose logs -f
+```
 
-| Secret Name | Description |
-| :--- | :--- |
-| `DOCKERHUB_USERNAME` | Your DockerHub account username. |
-| `DOCKERHUB_TOKEN` | A Personal Access Token (PAT) from DockerHub. |
+Acceder a <http://localhost:3000>. Para detener y eliminar los contenedores creados por Compose, ejecutar `docker compose down`.
 
-*(Note: The EC2 secrets previously required are no longer needed since we migrated to Kubernetes/ArgoCD).*
+### Dockerfile y Docker Compose
 
-## 📝 License
-This project is open-source and available for educational purposes.
+El `Dockerfile` utiliza `node:22-alpine`, instala las dependencias con `npm ci`, copia el código fuente y ejecuta `npm start`. Se copian primero los archivos de dependencias para aprovechar la caché de construcción. `.dockerignore` excluye dependencias locales, archivos de Git y archivos de entorno.
+
+El archivo `compose.yaml` define el servicio `app`, la imagen `video-content-app:1.0`, el contenedor `video-app`, la publicación del puerto `3000:3000` y la política de reinicio `unless-stopped`.
+
+## Configuración de Docker Hub y GitHub
+
+1. Crear el repositorio `video-content-app` en Docker Hub.
+2. Generar un Personal Access Token (PAT) de Docker Hub con permisos de lectura y escritura para autenticar el pipeline y publicar imágenes.
+3. En el repositorio de GitHub, acceder a **Settings → Secrets and variables → Actions → New repository secret** y registrar los siguientes secretos.
+
+| Secret | Descripción |
+| --- | --- |
+| `DOCKERHUB_USERNAME` | Nombre de usuario de Docker Hub |
+| `DOCKERHUB_TOKEN` | Token de acceso generado en Docker Hub |
+
+El workflow obtiene estos valores mediante `${{ secrets.DOCKERHUB_USERNAME }}` y `${{ secrets.DOCKERHUB_TOKEN }}`. El token se entrega a `docker login` a través de `--password-stdin` y permite ejecutar `docker push`.
+
+## Pipeline de integración continua (CI)
+
+El trabajo `build-and-push` del archivo [`.github/workflows/ci.yml`](.github/workflows/ci.yml) utiliza `ubuntu-latest`, un runner administrado por GitHub.
+
+1. **Checkout code** — descarga el código fuente del repositorio.
+2. **Build Docker image** — construye una imagen a partir del Dockerfile.
+3. **Test application** — inicia un contenedor temporal y valida la respuesta HTTP mediante `curl`, utilizando reintentos para dar tiempo al arranque de Node.js.
+4. **Login to Docker Hub** — autentica el runner con los secretos de GitHub.
+5. **Push Docker image** — publica la imagen validada en Docker Hub.
+
+La variable `IMAGE_NAME` contiene `<usuario>/video-content-app`. La variable `$GITHUB_SHA`, proporcionada por GitHub Actions, contiene el identificador del commit y se utiliza como etiqueta de la imagen. Así, CI y CD trabajan con la misma versión.
+
+## Configuración del self-hosted runner
+
+En GitHub, acceder a **Settings → Actions → Runners → New self-hosted runner** y seleccionar Linux y x64. Ejecutar en el servidor las instrucciones de descarga y configuración proporcionadas por GitHub.
+
+```bash
+ssh alex@192.168.226.128
+```
+
+Asignar al runner el nombre `prod-server` y la etiqueta personalizada `production`. El usuario que ejecuta el runner debe tener acceso a Docker. Desde el directorio de instalación `actions-runner`, instalarlo como servicio:
+
+```bash
+sudo ./svc.sh install alex
+sudo ./svc.sh start
+sudo ./svc.sh status
+```
+
+El runner queda disponible para ejecutar trabajos incluso tras reiniciar el servidor. Comprobar su estado **Idle** en GitHub antes del despliegue.
+
+## Pipeline de despliegue continuo (CD)
+
+El trabajo `deploy` utiliza estas instrucciones para depender del resultado de la CI y seleccionar el servidor local.
+
+```yaml
+needs: build-and-push
+runs-on: [self-hosted, linux, x64, production]
+```
+
+| Etiqueta | Significado |
+| --- | --- |
+| `self-hosted` | Runner administrado por nosotros |
+| `linux` | Sistema operativo Linux |
+| `x64` | Arquitectura x86-64 |
+| `production` | Etiqueta personalizada del entorno de producción |
+
+El trabajo ejecuta los siguientes pasos en el servidor.
+
+1. **Pull Docker image** — descarga la imagen asociada al commit desde Docker Hub.
+2. **Remove previous container** — elimina el contenedor `video-app` si existe.
+3. **Deploy application** — inicia la nueva versión con el puerto `3000` publicado y reinicio automático `unless-stopped`.
+4. **Verify deployment** — comprueba mediante HTTP que la aplicación responde en producción.
+
+El reemplazo del contenedor puede provocar una interrupción breve del servicio. La configuración `concurrency` evita ejecutar simultáneamente varios pipelines de producción.
+
+## Activar y verificar el pipeline
+
+Para desplegar un cambio, subirlo a `main`:
+
+```bash
+git add .
+git commit -m "Update application"
+git push origin main
+```
+
+Verificar el resultado en la pestaña **Actions** de GitHub y en el repositorio de Docker Hub. En producción, comprobar el contenedor y sus logs:
+
+```bash
+ssh alex@192.168.226.128
+docker ps
+docker logs video-app
+```
+
+Aplicación desplegada en <http://192.168.226.128:3000>, accesible desde la red local.
+
+## Referencias
+
+- [Proyecto original de Amitabh-DevOps](https://github.com/Amitabh-DevOps/CICD-NodeJs-App)
+- [Vídeo del curso](https://www.youtube.com/watch?v=EECHnbOIVZQ)
+
+Proyecto adaptado como práctica de Docker y CI/CD con un entorno de producción local.
